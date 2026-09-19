@@ -1,0 +1,6 @@
+streamlit
+fastapi
+faster-whisper
+ollama
+edge-tts
+python-dotenv
