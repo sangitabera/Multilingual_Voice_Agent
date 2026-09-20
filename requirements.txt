@@ -4,3 +4,8 @@ faster-whisper
 ollama
 edge-tts
 python-dotenv
+langgraph
+langchain-core
+langchain-ollama
+langchain-community
+fastmcp
