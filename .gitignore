@@ -1,3 +1,6 @@
 myvenv/
 .env
 __pycache__/
+audio/
+checkpoints.db
+conversations.db
