@@ -9,3 +9,5 @@ langchain-core
 langchain-ollama
 langchain-community
 fastmcp
+langchain-mcp-adapters
+langgraph-checkpoint-sqlite
