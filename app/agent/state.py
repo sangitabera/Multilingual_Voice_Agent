@@ -1,4 +1,6 @@
-from typing import TypedDict
+from typing import TypedDict, Annotated
+from langchain_core.messages import BaseMessage
+from langgraph.graph.message import add_messages
 
 class AgentState(TypedDict):
     # user input
@@ -15,10 +17,5 @@ class AgentState(TypedDict):
     # agent
     response: str
 
-    # future tool information
-    tool_name: str
-    tool_input: str
-    tool_result: str
-
     # conversation
-    messages: list
+    messages: Annotated[list, add_messages]
