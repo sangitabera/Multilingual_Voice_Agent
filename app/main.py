@@ -17,11 +17,9 @@ from app.memory.conversations import (
     get_conversations,
 )
 
+from app.memory.database import initialize_memory_database
 
-# ============================================================
 # PAGE CONFIG
-# ============================================================
-
 st.set_page_config(
     page_title="Multilingual Voice AI",
     page_icon="🎙️",
@@ -29,44 +27,32 @@ st.set_page_config(
 )
 
 
-# ============================================================
 # DATABASE INITIALIZATION
-# ============================================================
-
 initialize_database()
+initialize_memory_database()
 
 
-# ============================================================
 # SESSION STATE
-# ============================================================
-
 if "thread_id" not in st.session_state:
 
     st.session_state.thread_id = str(uuid.uuid4())
-
-    create_conversation(
-        st.session_state.thread_id
-    )
+    create_conversation(st.session_state.thread_id)
 
 
 if "conversation_count" not in st.session_state:
-
     st.session_state.conversation_count = 0
 
 
 if "conversation_history" not in st.session_state:
-
     st.session_state.conversation_history = []
 
 
 if "history_loaded" not in st.session_state:
-
     st.session_state.history_loaded = False
 
 
-# ============================================================
+
 # CSS
-# ============================================================
 
 st.markdown(
     """
@@ -155,10 +141,8 @@ agent = get_agent()
 tts = get_tts()
 
 
-# ============================================================
-# ASYNC HELPER
-# ============================================================
 
+# ASYNC HELPER
 def run_async(coroutine):
     """
     Execute an async function from Streamlit.
@@ -167,7 +151,7 @@ def run_async(coroutine):
     return asyncio.run(coroutine)
 
 
-# ============================================================
+
 # LOAD HISTORICAL CONVERSATION
 # ============================================================
 
@@ -230,12 +214,10 @@ with st.sidebar:
     # --------------------------------------------------------
 
     st.subheader("💬 Previous Conversations")
-
     conversations = get_conversations()
 
 
     if conversations:
-
         conversation_options = [
             {
                 "label": (
@@ -244,23 +226,14 @@ with st.sidebar:
                 ),
                 "thread_id": conversation["thread_id"],
             }
-            for conversation in conversations
-        ]
+            for conversation in conversations]
 
 
         current_index = 0
 
-        for index, conversation in enumerate(
-            conversation_options
-        ):
-
-            if (
-                conversation["thread_id"]
-                == st.session_state.thread_id
-            ):
-
+        for index, conversation in enumerate(conversation_options):
+            if (conversation["thread_id"] == st.session_state.thread_id):
                 current_index = index
-
                 break
 
 
@@ -277,79 +250,36 @@ with st.sidebar:
         )
 
 
-        if st.button(
-            "📂 Resume Conversation",
-            use_container_width=True,
-        ):
-
-            st.session_state.thread_id = (
-                selected_thread_id
-            )
+        if st.button("📂 Resume Conversation", use_container_width=True,):
+            st.session_state.thread_id = (selected_thread_id)
 
             # Load actual messages from LangGraph
-            load_thread_history(
-                selected_thread_id
-            )
+            load_thread_history(selected_thread_id)
 
             st.rerun()
 
 
     else:
-
-        st.info(
-            "No previous conversations found."
-        )
-
+        st.info("No previous conversations found.")
 
     st.divider()
 
 
-    # ========================================================
+    
     # OUTPUT CONFIGURATION
-    # ========================================================
 
     st.subheader("🌍 Voice Configuration")
 
-
-    output_language = st.selectbox(
-        "Output Language",
-        list(LANGUAGE_CONFIG.keys()),
-    )
-
-
-    locale_options = list(
-        LANGUAGE_CONFIG[
-            output_language
-        ]["locales"].keys()
-    )
-
-
-    selected_locale = st.selectbox(
-        "Locale / Regional Variant",
-        locale_options,
-    )
-
-
-    voice_options = LANGUAGE_CONFIG[
-        output_language
-    ]["locales"][
-        selected_locale
-    ]
-
-
-    selected_voice = st.selectbox(
-        "Voice",
-        voice_options,
-    )
-
-
+    output_language = st.selectbox("Output Language", list(LANGUAGE_CONFIG.keys()),)
+    locale_options = list(LANGUAGE_CONFIG[output_language]["locales"].keys())
+    selected_locale = st.selectbox("Locale / Regional Variant", locale_options,)
+    voice_options = LANGUAGE_CONFIG[output_language]["locales"][selected_locale]
+    selected_voice = st.selectbox("Voice", voice_options,)
     st.divider()
 
 
-    # ========================================================
+    
     # CAPABILITIES
-    # ========================================================
-
     st.subheader("🚀 Capabilities")
 
     st.write(
@@ -377,12 +307,10 @@ with st.sidebar:
     )
 
 
-# ============================================================
+
 # CURRENT CONFIGURATION
-# ============================================================
 
 st.subheader("🎛️ Current Configuration")
-
 
 col1, col2, col3, col4 = st.columns(4)
 
@@ -419,9 +347,8 @@ with col4:
     )
 
 
-# ============================================================
+
 # CONVERSATION HISTORY
-# ============================================================
 
 st.divider()
 
@@ -429,13 +356,10 @@ st.subheader("💬 Conversation")
 
 
 if st.session_state.conversation_history:
-
     for message in st.session_state.conversation_history:
 
-        # ----------------------------------------------------
         # USER
-        # ----------------------------------------------------
-
+        
         user_message = message.get(
             "user",
             "",
@@ -461,9 +385,8 @@ if st.session_state.conversation_history:
             )
 
 
-        # ----------------------------------------------------
+        
         # ASSISTANT
-        # ----------------------------------------------------
 
         assistant_message = message.get(
             "assistant",
@@ -471,7 +394,6 @@ if st.session_state.conversation_history:
         )
 
         if assistant_message:
-
             st.markdown(
                 f"""
                 <div class="conversation-box">
@@ -489,15 +411,10 @@ if st.session_state.conversation_history:
             # st.write prevents model output from being
             # interpreted as HTML.
 
-            st.write(
-                assistant_message
-            )
+            st.write(assistant_message)
 
 else:
-
-    st.info(
-        "No messages in this conversation yet."
-    )
+    st.info("No messages in this conversation yet.")
 
 
 # ============================================================
@@ -507,7 +424,6 @@ else:
 st.divider()
 
 st.subheader("🎙️ Speak to the Assistant")
-
 
 audio_input = st.audio_input(
     "Record your message"
@@ -535,14 +451,8 @@ if audio_input:
     # SAVE AUDIO
     # --------------------------------------------------------
 
-    with open(
-        audio_path,
-        "wb",
-    ) as audio_file:
-
-        audio_file.write(
-            audio_input.getvalue()
-        )
+    with open(audio_path, "wb",) as audio_file:
+        audio_file.write(audio_input.getvalue())
 
 
     # --------------------------------------------------------
@@ -562,10 +472,7 @@ if audio_input:
 
     if not user_text.strip():
 
-        st.warning(
-            "I couldn't detect any speech."
-        )
-
+        st.warning("I couldn't detect any speech.")
         st.stop()
 
 
@@ -573,14 +480,8 @@ if audio_input:
     # DISPLAY TRANSCRIPTION
     # --------------------------------------------------------
 
-    st.subheader(
-        "📝 Transcription"
-    )
-
-    st.write(
-        user_text
-    )
-
+    st.subheader("📝 Transcription")
+    st.write(user_text)
 
     st.caption(
         f"Detected input language: "
@@ -608,10 +509,7 @@ if audio_input:
         )
 
 
-    response = result.get(
-        "response",
-        "",
-    )
+    response = result.get("response", "",)
 
 
     # --------------------------------------------------------
@@ -621,10 +519,7 @@ if audio_input:
     st.session_state.conversation_history.append(
         {
             "user": user_text,
-            "assistant": response,
-        }
-    )
-
+            "assistant": response,})
 
     st.session_state.conversation_count += 1
 
@@ -634,29 +529,19 @@ if audio_input:
     # --------------------------------------------------------
 
     if st.session_state.conversation_count == 1:
-
         title = user_text[:50]
 
         if len(user_text) > 50:
-
             title += "..."
 
-
-        update_conversation(
-            st.session_state.thread_id,
-            title=title,
-        )
+        update_conversation(st.session_state.thread_id, title=title,)
 
     else:
-
-        update_conversation(
-            st.session_state.thread_id
-        )
+        update_conversation(st.session_state.thread_id)
 
 
-    # --------------------------------------------------------
+
     # DISPLAY RESPONSE
-    # --------------------------------------------------------
 
     st.subheader(
         "🤖 AI Response"
@@ -667,9 +552,8 @@ if audio_input:
     )
 
 
-    # --------------------------------------------------------
+    
     # TEXT TO SPEECH
-    # --------------------------------------------------------
 
     response_audio_path = os.path.join(
         "audio",
@@ -690,9 +574,8 @@ if audio_input:
         )
 
 
-    # --------------------------------------------------------
+
     # AUDIO OUTPUT
-    # --------------------------------------------------------
 
     st.subheader(
         "🔊 Voice Response"
@@ -705,9 +588,8 @@ if audio_input:
     )
 
 
-    # --------------------------------------------------------
+    
     # EXECUTION DETAILS
-    # --------------------------------------------------------
 
     with st.expander(
         "🔍 Execution Details"
@@ -745,17 +627,13 @@ if audio_input:
         )
 
 
-# ============================================================
+
 # EXAMPLES
-# ============================================================
 
 if not audio_input:
 
     st.divider()
-
-    st.subheader(
-        "💡 Try asking"
-    )
+    st.subheader("💡 Try asking")
 
     examples = [
         "What is 25 multiplied by 48?",
@@ -769,7 +647,4 @@ if not audio_input:
 
 
     for example in examples:
-
-        st.write(
-            f"• {example}"
-        )
+        st.write(f"• {example}")
