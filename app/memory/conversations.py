@@ -7,18 +7,13 @@ DB_PATH = Path("conversations.db")
 
 
 def get_connection():
-    return sqlite3.connect(
-        DB_PATH,
-        check_same_thread=False,
-    )
+    return sqlite3.connect(DB_PATH, check_same_thread=False,)
 
 
 def initialize_database():
 
     connection = get_connection()
-
     cursor = connection.cursor()
-
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS conversations (
@@ -34,15 +29,10 @@ def initialize_database():
     connection.close()
 
 
-def create_conversation(
-    thread_id: str,
-    title: str = "New Conversation",
-):
+def create_conversation(thread_id: str, title: str = "New Conversation",):
 
     now = datetime.now().isoformat()
-
     connection = get_connection()
-
     cursor = connection.cursor()
 
     cursor.execute(
@@ -56,31 +46,19 @@ def create_conversation(
         )
         VALUES (?, ?, ?, ?)
         """,
-        (
-            thread_id,
-            title,
-            now,
-            now,
-        ),
-    )
+        (thread_id, title, now, now,))
 
     connection.commit()
     connection.close()
 
 
-def update_conversation(
-    thread_id: str,
-    title: str | None = None,
-):
+def update_conversation(thread_id: str, title: str | None = None,):
 
     now = datetime.now().isoformat()
-
     connection = get_connection()
-
     cursor = connection.cursor()
 
     if title:
-
         cursor.execute(
             """
             UPDATE conversations
@@ -88,15 +66,9 @@ def update_conversation(
                 updated_at = ?
             WHERE thread_id = ?
             """,
-            (
-                title,
-                now,
-                thread_id,
-            ),
-        )
+            (title, now, thread_id,))
 
     else:
-
         cursor.execute(
             """
             UPDATE conversations
@@ -116,7 +88,6 @@ def update_conversation(
 def get_conversations():
 
     connection = get_connection()
-
     cursor = connection.cursor()
 
     cursor.execute(
@@ -132,7 +103,6 @@ def get_conversations():
     )
 
     rows = cursor.fetchall()
-
     connection.close()
 
     return [
@@ -146,12 +116,9 @@ def get_conversations():
     ]
 
 
-def delete_conversation(
-    thread_id: str,
-):
+def delete_conversation(thread_id: str,):
 
     connection = get_connection()
-
     cursor = connection.cursor()
 
     cursor.execute(
