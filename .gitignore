@@ -4,3 +4,4 @@ __pycache__/
 audio/
 checkpoints.db
 conversations.db
+memory.db
