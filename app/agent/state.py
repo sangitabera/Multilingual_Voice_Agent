@@ -17,5 +17,8 @@ class AgentState(TypedDict):
     # agent
     response: str
 
+    # long - term memory
+    long_term_memory : str
+
     # conversation
-    messages: Annotated[list, add_messages]
+    messages: Annotated[list[BaseMessage], add_messages]
