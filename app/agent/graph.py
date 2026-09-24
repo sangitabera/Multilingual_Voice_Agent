@@ -6,7 +6,7 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from app.agent.state import AgentState
 from app.agent.tools import load_mcp_tools
-from app.agent.nodes import create_agent
+from app.agent.nodes import create_agent, memory_node
 
 
 async def build_workflow():
@@ -27,8 +27,10 @@ async def build_workflow():
 
     graph.add_node("agent", agent_node)
     graph.add_node("tools", tool_node)
+    graph.add_node('memory', memory_node)
 
-    graph.add_edge(START, "agent")
+    graph.add_edge(START, "memory")
+    graph.add_edge('memory', 'agent')
 
     graph.add_conditional_edges(
         "agent",
