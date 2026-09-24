@@ -146,6 +146,7 @@ class MemoryRepository:
         return Memory(
             id = row['id'],
             content=row['content'],
+            memory_type=row['memory_type'],
             importance=row['importance'],
             source_thread_id=row['source_thread_id'],
             created_at = row['created_at'],
@@ -174,3 +175,48 @@ class MemoryRepository:
 
         return self._row_to_memory(row=row)
 
+
+    def search(self, query: str, limit: int = 5,) -> list[Memory]:
+        """
+        Retrieve memories using simple keyword matching.
+        This is intentionally a lightweight V3 implementation.
+        Later we can replace this with embedding-based semantic retrieval.
+        """
+
+        query = query.strip()
+
+        if not query:
+            return []
+
+        words = [word.lower() for word in query.split() if len(word.strip()) >= 3]
+
+        if not words:
+            return []
+
+        connection = get_connection()
+        cursor = connection.cursor()
+
+        conditions = []
+        parameters = []
+
+        for word in words:
+            conditions.append('LOWER(content) LIKE ?')
+            parameters.append(f"%{word}%")
+        where_clause = " OR ".join(conditions)
+
+        sql = f"""
+            SELECT *
+            FROM memories
+            WHERE {where_clause}
+            ORDER BY 
+               importance DESC,
+               updated_at DESC
+            LIMIT ?
+            """
+        parameters.append(limit)
+
+        cursor.execute(sql, parameters, )
+        rows = cursor.fetchall()
+        connection.close()
+
+        return [self._row_to_memory(row) for row in rows]
