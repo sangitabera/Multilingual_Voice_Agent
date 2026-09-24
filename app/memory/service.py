@@ -11,6 +11,7 @@ class MemoryService:
 
 
     async def process_conversation(self, user_message: str, assistant_response: str, thread_id: str) -> dict:
+        """Extract and save useful long-term memory."""
 
         extracted = await self.extractor.extract(user_message=user_message, assistant_response=assistant_response)
 
@@ -49,3 +50,21 @@ class MemoryService:
             "memory": saved_memory,
             "reason": "New memory saved.",
         }
+
+
+    def retrieve_memories(self, query: str, limit: int = 5,) -> list:
+        return self.repository.search(query=query, limit=limit)
+
+
+    def format_memories(self, memories: list,) -> str:
+        """Convert retrieved memories into a compact prompt-friendly format."""
+
+        if not memories:
+            return "No relevant long-term memories found."
+
+        lines = []
+
+        for memory in memories:
+            lines.append(f"-{memories.content}")
+            
+        return "\n".join(lines)
