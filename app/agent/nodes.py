@@ -1,9 +1,11 @@
 from app.llm.client import LLMClient
-from app.prompts.system_prompt import system_prompt
-
-llm_client = LLMClient(model='qwen2.5:3b')
+from app.prompts.system_prompt import SYSTEM_PROMPT
+from app.memory.service  import MemoryService
 
 from langchain_core.messages import SystemMessage
+
+llm_client = LLMClient(model='qwen2.5:3b')
+memory_service = MemoryService()
 
 
 def create_agent(tools):
@@ -14,10 +16,15 @@ def create_agent(tools):
     def agent_node(state):
         input_language = state.get('input_language', "unknown")
         output_language = state.get("output_language", "English")
-        messages = state.get("messages", [])
-        system_message = SystemMessage(content=system_prompt.format(output_language=output_language, input_language=input_language))
+        long_term_memory = state.get("long_term_memory", "")
+        conversation_messages = state.get("messages", [])
+        system_message = SystemMessage(content=SYSTEM_PROMPT.format(output_language=output_language, input_language=input_language, long_term_memory=long_term_memory))
 
-        messages = [system_message] + messages
+        messages = [system_message, *conversation_messages]
+
+        print("INPUT LANGUAGE :", repr(input_language))
+        print("OUTPUT LANGUAGE:", repr(output_language))
+
 
         for i, message in enumerate(messages):
             print(
@@ -32,3 +39,11 @@ def create_agent(tools):
 
     return agent_node
 
+
+async def memory_node(state):
+    user_message = state.get("user_message", "")
+    memories = memory_service.retrieve_memories(query=user_message, limit=5)
+
+    formatted_memories = (memory_service.format_memories(memories))
+
+    return {'long_term_memory': formatted_memories}
