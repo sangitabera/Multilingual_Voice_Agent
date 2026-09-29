@@ -56,15 +56,35 @@ class MemoryService:
         return self.repository.search(query=query, limit=limit)
 
 
-    def format_memories(self, memories: list,) -> str:
+    def format_memories(self, memories: list) -> str:
         """Convert retrieved memories into a compact prompt-friendly format."""
 
         if not memories:
             return "No relevant long-term memories found."
 
         lines = []
-
         for memory in memories:
-            lines.append(f"-{memories.content}")
-            
+            lines.append(f"- {memory.content}")
+
         return "\n".join(lines)
+
+
+
+    def get_all_memories(self) -> list:
+        return self.repository.get_all()
+
+
+    def get_memories_by_type(self, memory_type: str) -> list:
+        return self.repository.get_by_type(memory_type)
+
+
+    def delete_memory(self, memory_id: int) -> bool:
+        return self.repository.delete(memory_id)
+
+
+    def clear_all_memories(self) -> int:
+        return self.repository.delete_all()
+
+
+    def get_memory_count(self) -> int:
+        return self.repository.count()
