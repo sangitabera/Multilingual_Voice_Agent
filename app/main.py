@@ -7,7 +7,7 @@ import streamlit as st
 from app.speech.asr import SpeechRecognizer
 from app.speech.tts import TextToSpeech
 from app.agent.service import VoiceAgent
-
+from app.memory.service import MemoryService
 from app.config.languages import LANGUAGE_CONFIG
 
 from app.memory.conversations import (
@@ -50,6 +50,8 @@ if "conversation_history" not in st.session_state:
 if "history_loaded" not in st.session_state:
     st.session_state.history_loaded = False
 
+if "show_memories" not in st.session_state:
+    st.session_state.show_memories = False
 
 
 # CSS
@@ -136,6 +138,12 @@ def get_tts():
     return TextToSpeech()
 
 
+@st.cache_resource
+def get_memory_service():
+    return MemoryService()
+
+
+memory_service = get_memory_service()
 asr = get_asr()
 agent = get_agent()
 tts = get_tts()
@@ -184,27 +192,17 @@ with st.sidebar:
     # NEW CONVERSATION
     # --------------------------------------------------------
 
-    if st.button(
-        "➕ New Conversation",
-        use_container_width=True,
-    ):
-
+    if st.button("➕ New Conversation", use_container_width=True,):
         new_thread_id = str(uuid.uuid4())
 
-        create_conversation(
-            new_thread_id
-        )
+        create_conversation(new_thread_id)
 
         st.session_state.thread_id = new_thread_id
-
         st.session_state.conversation_history = []
-
         st.session_state.conversation_count = 0
-
         st.session_state.history_loaded = True
 
         st.rerun()
-
 
     st.divider()
 
@@ -264,10 +262,25 @@ with st.sidebar:
 
     st.divider()
 
+# ---------------------------------------------
+    # st.sidebar.divider()
+# ----------------------------------------------
 
-    
+    st.sidebar.subheader("🧠 Long-Term Memory")
+
+    memory_count = memory_service.get_memory_count()
+    st.sidebar.caption(f"Saved memories: {memory_count}")
+
+    if st.sidebar.button( "View Memories", use_container_width=True,):
+         st.session_state.show_memories = True
+
+
+
+# --------------------------------------------------
     # OUTPUT CONFIGURATION
+# --------------------------------------------------
 
+    st.sidebar.divider()
     st.subheader("🌍 Voice Configuration")
 
     output_language = st.selectbox("Output Language", list(LANGUAGE_CONFIG.keys()),)
@@ -417,6 +430,85 @@ else:
     st.info("No messages in this conversation yet.")
 
 
+
+
+# ============================================================
+# MEMORY VIEW OR CONVERSATION VIEW
+# ============================================================
+
+if st.session_state.show_memories:
+    # Header with a clean layout to return to chat
+    m_col1, m_col2 = st.columns([4, 1])
+    with m_col1:
+        st.title("🧠 Long-Term Memory")
+        st.write("These are the pieces of information the assistant has stored for future conversations.")
+    with m_col2:
+        if st.button("⬅️ Back to Chat", use_container_width=True):
+            st.session_state.show_memories = False
+            st.rerun()
+
+    memories = memory_service.get_all_memories()
+
+    if not memories:
+        st.info("No long-term memories have been saved yet.")
+    else:
+        for memory in memories:
+            with st.container(border=True):
+                col1, col2 = st.columns([5, 1])
+
+                with col1:
+                    st.markdown(f"**{memory.content}**")
+                    st.caption(
+                        f"Type: {memory.memory_type}  |  "
+                        f"Importance: {memory.importance}/5"
+                    )
+
+                with col2:
+                    # Explicit conversion to integer protects SQLite query bounds
+                    target_id = int(memory.id)
+                    if st.button("Delete", key=f"delete_memory_{target_id}", use_container_width=True):
+                        deleted = memory_service.delete_memory(target_id)
+                        if deleted:
+                            st.success("Memory deleted.")
+                            st.rerun()
+
+
+    st.divider()
+
+    if memories:
+
+        if st.button("🗑️ Clear All Memories", type="secondary",):
+            st.session_state.confirm_memory_delete = True
+
+    if st.session_state.get("confirm_memory_delete", False,):
+        st.warning(
+            "This will permanently delete all "
+            "long-term memories.")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            if st.button("Yes, Delete Everything", type="primary", ):
+
+                memory_service.clear_all_memories()
+                st.session_state.confirm_memory_delete = False
+                st.success("All long-term memories deleted.")
+                st.rerun()
+
+        with col2:
+
+            if st.button("Cancel",):
+                st.session_state.confirm_memory_delete = False
+                st.rerun()
+
+    if st.button("← Back to Assistant"):
+        st.session_state.show_memories = False
+        st.rerun()
+
+    st.stop()
+
+
 # ============================================================
 # AUDIO INPUT
 # ============================================================
@@ -493,10 +585,7 @@ if audio_input:
     # AGENT
     # --------------------------------------------------------
 
-    with st.spinner(
-        "🤖 Thinking..."
-    ):
-
+    with st.spinner("🤖 Thinking..."):
         result = run_async(
             agent.process(
                 user_message=user_text,
@@ -507,7 +596,6 @@ if audio_input:
                 thread_id=st.session_state.thread_id,
             )
         )
-
 
     response = result.get("response", "",)
 
@@ -543,28 +631,14 @@ if audio_input:
 
     # DISPLAY RESPONSE
 
-    st.subheader(
-        "🤖 AI Response"
-    )
-
-    st.write(
-        response
-    )
-
+    st.subheader("🤖 AI Response")
+    st.write(response)
 
     
     # TEXT TO SPEECH
 
-    response_audio_path = os.path.join(
-        "audio",
-        "response.mp3",
-    )
-
-
-    with st.spinner(
-        "🔊 Generating voice..."
-    ):
-
+    response_audio_path = os.path.join("audio", "response.mp3",)
+    with st.spinner("🔊 Generating voice..."):
         run_async(
             tts.synthesize(
                 text=response,
@@ -577,24 +651,14 @@ if audio_input:
 
     # AUDIO OUTPUT
 
-    st.subheader(
-        "🔊 Voice Response"
-    )
-
-
-    st.audio(
-        response_audio_path,
-        format="audio/mp3",
-    )
+    st.subheader("🔊 Voice Response")
+    st.audio(response_audio_path, format="audio/mp3",)
 
 
     
     # EXECUTION DETAILS
 
-    with st.expander(
-        "🔍 Execution Details"
-    ):
-
+    with st.expander("🔍 Execution Details"):
         st.write(
             {
                 "Thread ID":
