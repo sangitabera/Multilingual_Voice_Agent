@@ -11,3 +11,5 @@ langchain-community
 fastmcp
 langchain-mcp-adapters
 langgraph-checkpoint-sqlite
+chromadb
+langchain-chroma
