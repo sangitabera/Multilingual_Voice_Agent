@@ -1,6 +1,6 @@
 from app.memory.extractor import MemoryExtractor
 from app.memory.repository import MemoryRepository
-
+from app.memory.vector_store import MemoryVectorStore
 
 class MemoryService:
 
@@ -8,6 +8,7 @@ class MemoryService:
 
         self.extractor = MemoryExtractor()
         self.repository = MemoryRepository()
+        self.vector_store = MemoryVectorStore()
 
 
     async def process_conversation(self, user_message: str, assistant_response: str, thread_id: str) -> dict:
@@ -45,6 +46,13 @@ class MemoryService:
             source_thread_id=thread_id,
         )
 
+        self.vector_store.add_memory(
+            memory_id=saved_memory.id,
+            content=saved_memory.memory_type,
+            memory_type=saved_memory.memory_type,
+            importance=saved_memory.importance,
+        )
+
         return {
             "saved": True,
             "memory": saved_memory,
@@ -52,8 +60,19 @@ class MemoryService:
         }
 
 
-    def retrieve_memories(self, query: str, limit: int = 5,) -> list:
-        return self.repository.search(query=query, limit=limit)
+    def retrieve_memories(self, query: str, limit: int = 5, min_importance : int = 2,) -> list:
+        results = self.vector_store.search(query=query, limit=limit)
+        memories = []
+
+        for document, score in results:
+            importance = int(document.metadata.get("importance", 3, ))
+            if importance < min_importance:
+                continue
+            memory_id = int(document.metadata['memory_id'])
+            memory = self.repository.get_by_id(memory_id=memory_id)
+            if memory is not None:
+                memories.append(memory)
+        return memories
 
 
     def format_memories(self, memories: list) -> str:
@@ -79,12 +98,31 @@ class MemoryService:
 
 
     def delete_memory(self, memory_id: int) -> bool:
-        return self.repository.delete(memory_id)
+        deleted = self.repository.delete(memory_id)
+        if deleted:
+            self.vector_store.delete_memory(memory_id=memory_id)
+        return self.deleted
 
 
     def clear_all_memories(self) -> int:
-        return self.repository.delete_all()
+        deleted_count = self.repository.delete_all()
+        self.vector_store.clear()
+        return deleted_count
 
 
     def get_memory_count(self) -> int:
         return self.repository.count()
+
+
+    def rebuild_vector_index(self):
+        memories = self.repository.get_all()
+        self.vector_store.clear()
+
+        for memory in memories:
+            self.vector_store.add_memory(
+                memory_id=memory.id,
+                content=memory.content,
+                memory_type=memory.memory_type,
+                importance=memory.importance,
+            )
+        return len(memories)
