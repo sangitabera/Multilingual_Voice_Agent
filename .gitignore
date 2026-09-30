@@ -1,8 +1,32 @@
+# Virtual environment
 myvenv/
+.venv/
+
+# Environment variables
 .env
+.env.*
+
+# Python cache
 __pycache__/
+*.py[cod]
+*.pyo
+
+# Pytest
+.pytest_cache/
+
+# Generated audio
 audio/
-checkpoints.db
-conversations.db
-memory.db
+
+# Local databases
+*.db
+
+# Local vector database / indexes
 vector_db/
+
+# IDE
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
