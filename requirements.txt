@@ -13,3 +13,4 @@ langchain-mcp-adapters
 langgraph-checkpoint-sqlite
 chromadb
 langchain-chroma
+pytest
