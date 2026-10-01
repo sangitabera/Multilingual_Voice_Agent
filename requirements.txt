@@ -16,3 +16,5 @@ langchain-chroma
 pytest
 fastapi
 uvicorn
+pydantic
+python-multipart
