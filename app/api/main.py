@@ -1,5 +1,9 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+
+from fastapi.responses import JSONResponse
+from app.api.exceptions import VoiceAIException
+
 from app.api.routes.health import router as heath_router
 from app.api.routes.config import router as config_router
 from app.api.routes.chat import router as chat_router
@@ -19,9 +23,22 @@ app = FastAPI(
         "Production-oriented multilingual and"
         "multi-accent voice AI backend."
     ),
-    version = "3.8.1",
+    version = "3.8.4",
     lifespan = lifespan,
 )
+
+
+@app.exception_handler(VoiceAIException)
+async def voice_ai_exception_handler(request: Request, exc: VoiceAIException):
+    return JSONResponse(status_code = exc.status_code, content = {"success": False, "error": exc.message},)
+
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    print(f"unhandled exception on {request.method}"
+          f"{request.url.path}: {exc}")
+    return JSONResponse(status_code = 500, content = {"success": False, "error": "Internal server error."},)
+
 
 app.include_router(heath_router, prefix = "/api/v1", )
 app.include_router(config_router, prefix = "/api/v1", )
