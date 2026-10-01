@@ -1,0 +1,57 @@
+services:
+
+  voice-ai-api:
+    build: .
+    container_name: multilingual-voice-ai-api
+
+    ports:
+      - "8000:8000"
+
+    env_file:
+      - .env
+
+    volumes:
+      - ./audio:/app/audio
+      - ./vector_db:/app/vector_db
+      - ./agent_checkpoints.db:/app/agent_checkpoints.db
+      - ./conversations.db:/app/conversations.db
+      - ./memory.db:/app/memory.db
+
+    command:
+      [
+        "uvicorn",
+        "app.api.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000"
+      ]
+
+  voice-ai-ui:
+    build: .
+    container_name: multilingual-voice-ai-ui
+
+    ports:
+      - "8501:8501"
+
+    env_file:
+      - .env
+
+    volumes:
+      - ./audio:/app/audio
+      - ./vector_db:/app/vector_db
+      - ./agent_checkpoints.db:/app/agent_checkpoints.db
+      - ./conversations.db:/app/conversations.db
+      - ./memory.db:/app/memory.db
+
+    depends_on:
+      - voice-ai-api
+
+    command:
+      [
+        "streamlit",
+        "run",
+        "app/main.py",
+        "--server.address=0.0.0.0",
+        "--server.port=8501"
+      ]
