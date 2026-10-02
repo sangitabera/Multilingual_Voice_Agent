@@ -2,7 +2,7 @@ from pydantic import BaseModel
 
 class VoiceResponse(BaseModel):
     success: bool
-    tread_id : str
+    thread_id : str
 
     transcript: str
     input_language: str
@@ -12,6 +12,7 @@ class VoiceResponse(BaseModel):
     selected_voice: str
 
     response: str
+    audio_url: str | None = None
     
     memory_saved: bool = False
     retrieved_memories: str | None
