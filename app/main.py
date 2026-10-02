@@ -1,90 +1,79 @@
-import asyncio
 import os
 import uuid
+from typing import Any
 
+import requests
 import streamlit as st
 
-from app.speech.asr import SpeechRecognizer
-from app.speech.tts import TextToSpeech
-from app.agent.service import VoiceAgent
-from app.memory.service import MemoryService
-from app.config.languages import LANGUAGE_CONFIG
 
-from app.memory.conversations import (
-    initialize_database,
-    create_conversation,
-    update_conversation,
-    get_conversations,
-)
+# ============================================================
+# CONFIGURATION
+# ============================================================
 
-from app.memory.database import initialize_memory_database
+DEFAULT_API_URL = "http://127.0.0.1:8000"
 
+API_BASE_URL = st.sidebar.text_input(
+    "Backend URL",
+    value=os.getenv("BACKEND_URL", DEFAULT_API_URL),
+    help="FastAPI backend base URL.",
+).rstrip("/")
+
+
+# ============================================================
 # PAGE CONFIG
+# ============================================================
+
 st.set_page_config(
     page_title="Multilingual Voice AI",
     page_icon="🎙️",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 
-# DATABASE INITIALIZATION
-initialize_database()
-initialize_memory_database()
-
-
-# SESSION STATE
-if "thread_id" not in st.session_state:
-
-    st.session_state.thread_id = str(uuid.uuid4())
-    create_conversation(st.session_state.thread_id)
-
-
-if "conversation_count" not in st.session_state:
-    st.session_state.conversation_count = 0
-
-
-if "conversation_history" not in st.session_state:
-    st.session_state.conversation_history = []
-
-
-if "history_loaded" not in st.session_state:
-    st.session_state.history_loaded = False
-
-if "show_memories" not in st.session_state:
-    st.session_state.show_memories = False
-
-
-# CSS
+# ============================================================
+# CUSTOM CSS
+# ============================================================
 
 st.markdown(
     """
     <style>
 
-    .main-title {
-        font-size: 42px;
+    .block-container {
+        max-width: 1400px;
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+    }
+
+    .app-title {
+        font-size: 2.4rem;
         font-weight: 700;
-        margin-bottom: 5px;
+        margin-bottom: 0.2rem;
     }
 
-    .subtitle {
-        font-size: 18px;
-        opacity: 0.7;
-        margin-bottom: 30px;
+    .app-subtitle {
+        color: #8b949e;
+        font-size: 1rem;
+        margin-bottom: 1.5rem;
     }
 
-    .conversation-box {
-        padding: 15px;
+    .status-card {
+        padding: 1rem;
         border-radius: 12px;
-        margin-bottom: 12px;
-        border: 1px solid rgba(128,128,128,0.25);
+        border: 1px solid rgba(128, 128, 128, 0.25);
+        margin-bottom: 1rem;
     }
 
-    .user-label {
-        font-weight: 700;
+    .metric-card {
+        padding: 1rem;
+        border-radius: 12px;
+        border: 1px solid rgba(128, 128, 128, 0.25);
+        text-align: center;
     }
 
-    .assistant-label {
-        font-weight: 700;
+    .small-text {
+        color: #8b949e;
+        font-size: 0.85rem;
     }
 
     </style>
@@ -94,90 +83,229 @@ st.markdown(
 
 
 # ============================================================
-# HEADER
+# SESSION STATE
 # ============================================================
 
-st.markdown(
-    '<div class="main-title">🎙️ Multilingual Voice AI</div>',
-    unsafe_allow_html=True,
-)
+if "thread_id" not in st.session_state:
+    st.session_state.thread_id = f"streamlit-{uuid.uuid4().hex[:12]}"
 
-st.markdown(
-    """
-    <div class="subtitle">
-    Multilingual • Multi-locale • Multi-voice • Agentic AI • MCP
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+if "config" not in st.session_state:
+    st.session_state.config = None
+
+if "backend_online" not in st.session_state:
+    st.session_state.backend_online = False
+
+if "last_voice_response" not in st.session_state:
+    st.session_state.last_voice_response = None
 
 
 # ============================================================
-# CACHED COMPONENTS
+# API HELPERS
 # ============================================================
 
-@st.cache_resource
-def get_asr():
+def api_url(path: str) -> str:
+    """Build an API URL."""
+    return f"{API_BASE_URL}{path}"
 
-    return SpeechRecognizer(
-        model_size="small",
-        device="cpu",
-        compute_type="int8",
+
+def api_get(
+    path: str,
+    timeout: int = 15,
+) -> requests.Response:
+    """GET request to FastAPI."""
+    return requests.get(
+        api_url(path),
+        timeout=timeout,
     )
 
 
-@st.cache_resource
-def get_agent():
-
-    return VoiceAgent()
-
-
-@st.cache_resource
-def get_tts():
-
-    return TextToSpeech()
-
-
-@st.cache_resource
-def get_memory_service():
-    return MemoryService()
+def api_post_json(
+    path: str,
+    payload: dict[str, Any],
+    timeout: int = 120,
+) -> requests.Response:
+    """POST JSON request to FastAPI."""
+    return requests.post(
+        api_url(path),
+        json=payload,
+        timeout=timeout,
+    )
 
 
-memory_service = get_memory_service()
-asr = get_asr()
-agent = get_agent()
-tts = get_tts()
+def api_post_files(
+    path: str,
+    files: dict,
+    data: dict,
+    timeout: int = 180,
+) -> requests.Response:
+    """POST multipart/form-data request."""
+    return requests.post(
+        api_url(path),
+        files=files,
+        data=data,
+        timeout=timeout,
+    )
 
 
+def parse_response(response: requests.Response) -> dict[str, Any]:
+    """Safely parse FastAPI response JSON."""
 
-# ASYNC HELPER
-def run_async(coroutine):
-    """
-    Execute an async function from Streamlit.
-    """
+    try:
+        return response.json()
+    except ValueError:
+        return {
+            "success": False,
+            "error": response.text or "Invalid response from backend.",
+        }
 
-    return asyncio.run(coroutine)
 
-
-
-# LOAD HISTORICAL CONVERSATION
+# ============================================================
+# BACKEND HEALTH
 # ============================================================
 
-def load_thread_history(thread_id):
+def check_backend() -> bool:
+    """Check FastAPI availability."""
 
-    history = run_async(
-        agent.get_conversation_history(
-            thread_id
+    try:
+        response = api_get(
+            "/api/v1/health",
+            timeout=5,
         )
-    )
 
-    st.session_state.conversation_history = history
+        return response.status_code < 500
 
-    st.session_state.conversation_count = len(
-        history
-    )
+    except requests.RequestException:
+        return False
 
-    st.session_state.history_loaded = True
+
+# ============================================================
+# CONFIGURATION
+# ============================================================
+
+def load_backend_config() -> dict[str, Any] | None:
+    """Load language/locale/voice configuration from backend."""
+
+    try:
+        response = api_get(
+            "/api/v1/config",
+            timeout=10,
+        )
+
+        if response.status_code != 200:
+            return None
+
+        return parse_response(response)
+
+    except requests.RequestException:
+        return None
+
+
+def extract_languages(config: dict[str, Any] | None) -> list[str]:
+
+    if not config:
+        return [
+            "English",
+            "Hindi",
+            "Bengali",
+            "Marathi",
+            "Tamil",
+        ]
+
+    # Support several reasonable API response structures.
+    languages = config.get("languages")
+
+    if isinstance(languages, list):
+        return languages
+
+    if isinstance(languages, dict):
+        return list(languages.keys())
+
+    return [
+        "English",
+        "Hindi",
+        "Bengali",
+        "Marathi",
+        "Tamil",
+    ]
+
+
+def extract_locales(
+    config: dict[str, Any] | None,
+    language: str,
+) -> list[str]:
+
+    if not config:
+        return [f"{language}-India"]
+
+    locales = config.get("locales")
+
+    if isinstance(locales, dict):
+        values = locales.get(language)
+
+        if isinstance(values, list):
+            return values
+
+    if isinstance(locales, list):
+        return locales
+
+    return [f"{language}-India"]
+
+
+def extract_voices(
+    config: dict[str, Any] | None,
+    language: str,
+    locale: str,
+) -> list[str]:
+
+    if not config:
+        fallback = {
+            "English": ["en-US-AriaNeural", "en-US-GuyNeural"],
+            "Hindi": ["hi-IN-SwaraNeural", "hi-IN-MadhurNeural"],
+            "Bengali": ["bn-IN-TanishaaNeural"],
+            "Marathi": ["mr-IN-AarohiNeural"],
+            "Tamil": ["ta-IN-PallaviNeural"],
+        }
+
+        return fallback.get(
+            language,
+            ["en-US-AriaNeural"],
+        )
+
+    voices = config.get("voices")
+
+    if isinstance(voices, dict):
+
+        # Example:
+        # voices["Tamil"]["Tamil-India"]
+
+        language_data = voices.get(language)
+
+        if isinstance(language_data, dict):
+            locale_data = language_data.get(locale)
+
+            if isinstance(locale_data, list):
+                return locale_data
+
+            if isinstance(locale_data, str):
+                return [locale_data]
+
+            flattened = []
+
+            for value in language_data.values():
+
+                if isinstance(value, list):
+                    flattened.extend(value)
+
+            if flattened:
+                return flattened
+
+        if isinstance(language_data, list):
+            return language_data
+
+    return ["en-US-AriaNeural"]
 
 
 # ============================================================
@@ -186,529 +314,742 @@ def load_thread_history(thread_id):
 
 with st.sidebar:
 
-    st.header("⚙️ Controls")
+    st.markdown("## 🎙️ Multilingual Voice AI")
+
+    st.caption(
+        "Independent Streamlit client for the FastAPI backend."
+    )
+
+    st.divider()
 
     # --------------------------------------------------------
-    # NEW CONVERSATION
+    # Backend status
     # --------------------------------------------------------
 
-    if st.button("➕ New Conversation", use_container_width=True,):
-        new_thread_id = str(uuid.uuid4())
+    if st.button(
+        "🔄 Check Backend",
+        use_container_width=True,
+    ):
+        st.session_state.backend_online = check_backend()
 
-        create_conversation(new_thread_id)
+        if st.session_state.backend_online:
+            st.success("Backend is online")
+        else:
+            st.error("Backend is unavailable")
 
-        st.session_state.thread_id = new_thread_id
-        st.session_state.conversation_history = []
-        st.session_state.conversation_count = 0
-        st.session_state.history_loaded = True
+    if st.session_state.backend_online:
+        st.success("🟢 FastAPI Connected")
+    else:
+        st.warning("🟡 Backend status unknown")
+
+    st.divider()
+
+    # --------------------------------------------------------
+    # Load configuration
+    # --------------------------------------------------------
+
+    if st.session_state.config is None:
+
+        config = load_backend_config()
+
+        if config:
+            st.session_state.config = config
+
+    config = st.session_state.config
+
+    languages = extract_languages(config)
+
+    # --------------------------------------------------------
+    # Language
+    # --------------------------------------------------------
+
+    selected_language = st.selectbox(
+        "🌐 Output Language",
+        languages,
+        index=0,
+    )
+
+    locales = extract_locales(
+        config,
+        selected_language,
+    )
+
+    selected_locale = st.selectbox(
+        "📍 Locale / Regional Variant",
+        locales,
+        index=0,
+    )
+
+    voices = extract_voices(
+        config,
+        selected_language,
+        selected_locale,
+    )
+
+    selected_voice = st.selectbox(
+        "🔊 Voice",
+        voices,
+        index=0,
+    )
+
+    st.divider()
+
+    # --------------------------------------------------------
+    # Conversation
+    # --------------------------------------------------------
+
+    st.markdown("### 💬 Conversation")
+
+    st.caption(
+        f"Thread: `{st.session_state.thread_id}`"
+    )
+
+    if st.button(
+        "🗑️ Clear Conversation",
+        use_container_width=True,
+    ):
+
+        st.session_state.messages = []
+        st.session_state.thread_id = (
+            f"streamlit-{uuid.uuid4().hex[:12]}"
+        )
 
         st.rerun()
 
     st.divider()
 
-
     # --------------------------------------------------------
-    # PREVIOUS CONVERSATIONS
+    # API information
     # --------------------------------------------------------
 
-    st.subheader("💬 Previous Conversations")
-    conversations = get_conversations()
+    with st.expander("⚙️ API Information"):
 
+        st.code(
+            f"""
+Backend:
+{API_BASE_URL}
 
-    if conversations:
-        conversation_options = [
-            {
-                "label": (
-                    f"{conversation['title']} "
-                    f"({conversation['thread_id'][:8]})"
-                ),
-                "thread_id": conversation["thread_id"],
-            }
-            for conversation in conversations]
+Health:
+GET /api/v1/health
 
+Config:
+GET /api/v1/config
 
-        current_index = 0
+Chat:
+POST /api/v1/chat
 
-        for index, conversation in enumerate(conversation_options):
-            if (conversation["thread_id"] == st.session_state.thread_id):
-                current_index = index
-                break
-
-
-        selected_conversation = st.selectbox(
-            "Select conversation",
-            conversation_options,
-            index=current_index,
-            format_func=lambda x: x["label"],
+Voice:
+POST /api/v1/voice/process
+""",
+            language="text",
         )
 
 
-        selected_thread_id = (
-            selected_conversation["thread_id"]
-        )
+# ============================================================
+# HEADER
+# ============================================================
+
+st.markdown(
+    '<div class="app-title">🎙️ Multilingual Voice AI</div>',
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    '<div class="app-subtitle">'
+    "Multilingual conversational AI powered by a FastAPI backend"
+    "</div>",
+    unsafe_allow_html=True,
+)
 
 
-        if st.button("📂 Resume Conversation", use_container_width=True,):
-            st.session_state.thread_id = (selected_thread_id)
-
-            # Load actual messages from LangGraph
-            load_thread_history(selected_thread_id)
-
-            st.rerun()
-
-
-    else:
-        st.info("No previous conversations found.")
-
-    st.divider()
-
-# ---------------------------------------------
-    # st.sidebar.divider()
-# ----------------------------------------------
-
-    st.sidebar.subheader("🧠 Long-Term Memory")
-
-    memory_count = memory_service.get_memory_count()
-    st.sidebar.caption(f"Saved memories: {memory_count}")
-
-    if st.sidebar.button( "View Memories", use_container_width=True,):
-         st.session_state.show_memories = True
-
-
-
-# --------------------------------------------------
-    # OUTPUT CONFIGURATION
-# --------------------------------------------------
-
-    st.sidebar.divider()
-    st.subheader("🌍 Voice Configuration")
-
-    output_language = st.selectbox("Output Language", list(LANGUAGE_CONFIG.keys()),)
-    locale_options = list(LANGUAGE_CONFIG[output_language]["locales"].keys())
-    selected_locale = st.selectbox("Locale / Regional Variant", locale_options,)
-    voice_options = LANGUAGE_CONFIG[output_language]["locales"][selected_locale]
-    selected_voice = st.selectbox("Voice", voice_options,)
-    st.divider()
-
-
-    
-    # CAPABILITIES
-    st.subheader("🚀 Capabilities")
-
-    st.write(
-        """
-        ✅ Speech-to-Text
-
-        ✅ Automatic language detection
-
-        ✅ Multilingual responses
-
-        ✅ Locale selection
-
-        ✅ Voice selection
-
-        ✅ LangGraph orchestration
-
-        ✅ MCP tools
-
-        ✅ Persistent conversations
-
-        ✅ SQLite checkpointing
-
-        ✅ Conversation resume
-        """
-    )
-
-
-
-# CURRENT CONFIGURATION
-
-st.subheader("🎛️ Current Configuration")
+# ============================================================
+# TOP METRICS
+# ============================================================
 
 col1, col2, col3, col4 = st.columns(4)
 
-
 with col1:
-
     st.metric(
-        "Language",
-        output_language,
+        "Output Language",
+        selected_language,
     )
 
-
 with col2:
-
     st.metric(
         "Locale",
         selected_locale,
     )
 
-
 with col3:
-
     st.metric(
         "Voice",
-        selected_voice,
+        selected_voice.split("-")[-1]
+        if selected_voice
+        else "Default",
     )
-
 
 with col4:
-
     st.metric(
         "Messages",
-        st.session_state.conversation_count,
+        len(st.session_state.messages),
     )
 
 
-
-# CONVERSATION HISTORY
-
 st.divider()
 
-st.subheader("💬 Conversation")
-
-
-if st.session_state.conversation_history:
-    for message in st.session_state.conversation_history:
-
-        # USER
-        
-        user_message = message.get(
-            "user",
-            "",
-        )
-
-        if user_message:
-
-            st.markdown(
-                f"""
-                <div class="conversation-box">
-
-                <div class="user-label">
-                🧑 You
-                </div>
-
-                <div>
-                {user_message}
-                </div>
-
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-
-        
-        # ASSISTANT
-
-        assistant_message = message.get(
-            "assistant",
-            "",
-        )
-
-        if assistant_message:
-            st.markdown(
-                f"""
-                <div class="conversation-box">
-
-                <div class="assistant-label">
-                🤖 AI Assistant
-                </div>
-
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-            # Important:
-            # st.write prevents model output from being
-            # interpreted as HTML.
-
-            st.write(assistant_message)
-
-else:
-    st.info("No messages in this conversation yet.")
-
-
-
 
 # ============================================================
-# MEMORY VIEW OR CONVERSATION VIEW
+# TABS
 # ============================================================
 
-if st.session_state.show_memories:
-    # Header with a clean layout to return to chat
-    m_col1, m_col2 = st.columns([4, 1])
-    with m_col1:
-        st.title("🧠 Long-Term Memory")
-        st.write("These are the pieces of information the assistant has stored for future conversations.")
-    with m_col2:
-        if st.button("⬅️ Back to Chat", use_container_width=True):
-            st.session_state.show_memories = False
-            st.rerun()
-
-    memories = memory_service.get_all_memories()
-
-    if not memories:
-        st.info("No long-term memories have been saved yet.")
-    else:
-        for memory in memories:
-            with st.container(border=True):
-                col1, col2 = st.columns([5, 1])
-
-                with col1:
-                    st.markdown(f"**{memory.content}**")
-                    st.caption(
-                        f"Type: {memory.memory_type}  |  "
-                        f"Importance: {memory.importance}/5"
-                    )
-
-                with col2:
-                    # Explicit conversion to integer protects SQLite query bounds
-                    target_id = int(memory.id)
-                    if st.button("Delete", key=f"delete_memory_{target_id}", use_container_width=True):
-                        deleted = memory_service.delete_memory(target_id)
-                        if deleted:
-                            st.success("Memory deleted.")
-                            st.rerun()
-
-
-    st.divider()
-
-    if memories:
-
-        if st.button("🗑️ Clear All Memories", type="secondary",):
-            st.session_state.confirm_memory_delete = True
-
-    if st.session_state.get("confirm_memory_delete", False,):
-        st.warning(
-            "This will permanently delete all "
-            "long-term memories.")
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-
-            if st.button("Yes, Delete Everything", type="primary", ):
-
-                memory_service.clear_all_memories()
-                st.session_state.confirm_memory_delete = False
-                st.success("All long-term memories deleted.")
-                st.rerun()
-
-        with col2:
-
-            if st.button("Cancel",):
-                st.session_state.confirm_memory_delete = False
-                st.rerun()
-
-    if st.button("← Back to Assistant"):
-        st.session_state.show_memories = False
-        st.rerun()
-
-    st.stop()
-
-
-# ============================================================
-# AUDIO INPUT
-# ============================================================
-
-st.divider()
-
-st.subheader("🎙️ Speak to the Assistant")
-
-audio_input = st.audio_input(
-    "Record your message"
+chat_tab, voice_tab, memory_tab, system_tab = st.tabs(
+    [
+        "💬 Chat",
+        "🎙️ Voice",
+        "🧠 Memory",
+        "⚙️ System",
+    ]
 )
 
 
 # ============================================================
-# PROCESS AUDIO
+# CHAT TAB
 # ============================================================
 
-if audio_input:
+with chat_tab:
 
-    audio_path = os.path.join(
-        "audio",
-        "input.wav",
+    st.subheader("Text Conversation")
+
+    # --------------------------------------------------------
+    # Render history
+    # --------------------------------------------------------
+
+    for message in st.session_state.messages:
+
+        role = message["role"]
+        content = message["content"]
+
+        with st.chat_message(role):
+
+            st.markdown(content)
+
+            metadata = message.get("metadata")
+
+            if metadata:
+
+                with st.expander("Response Details"):
+
+                    st.json(metadata)
+
+    # --------------------------------------------------------
+    # Chat input
+    # --------------------------------------------------------
+
+    user_message = st.chat_input(
+        "Type your message..."
     )
 
-    os.makedirs(
-        "audio",
-        exist_ok=True,
-    )
+    if user_message:
 
+        # ----------------------------------------------
+        # User message
+        # ----------------------------------------------
 
-    # --------------------------------------------------------
-    # SAVE AUDIO
-    # --------------------------------------------------------
-
-    with open(audio_path, "wb",) as audio_file:
-        audio_file.write(audio_input.getvalue())
-
-
-    # --------------------------------------------------------
-    # SPEECH TO TEXT
-    # --------------------------------------------------------
-
-    with st.spinner(
-        "🎧 Transcribing..."
-    ):
-
-        user_text, detected_language = (
-            asr.transcribe(
-                audio_path
-            )
-        )
-
-
-    if not user_text.strip():
-
-        st.warning("I couldn't detect any speech.")
-        st.stop()
-
-
-    # --------------------------------------------------------
-    # DISPLAY TRANSCRIPTION
-    # --------------------------------------------------------
-
-    st.subheader("📝 Transcription")
-    st.write(user_text)
-
-    st.caption(
-        f"Detected input language: "
-        f"{detected_language}"
-    )
-
-
-    # --------------------------------------------------------
-    # AGENT
-    # --------------------------------------------------------
-
-    with st.spinner("🤖 Thinking..."):
-        result = run_async(
-            agent.process(
-                user_message=user_text,
-                output_language=output_language,
-                input_language=detected_language,
-                selected_locale=selected_locale,
-                selected_voice=selected_voice,
-                thread_id=st.session_state.thread_id,
-            )
-        )
-
-    response = result.get("response", "",)
-
-
-    # --------------------------------------------------------
-    # UPDATE CONVERSATION
-    # --------------------------------------------------------
-
-    st.session_state.conversation_history.append(
-        {
-            "user": user_text,
-            "assistant": response,})
-
-    st.session_state.conversation_count += 1
-
-
-    # --------------------------------------------------------
-    # UPDATE CONVERSATION METADATA
-    # --------------------------------------------------------
-
-    if st.session_state.conversation_count == 1:
-        title = user_text[:50]
-
-        if len(user_text) > 50:
-            title += "..."
-
-        update_conversation(st.session_state.thread_id, title=title,)
-
-    else:
-        update_conversation(st.session_state.thread_id)
-
-
-
-    # DISPLAY RESPONSE
-
-    st.subheader("🤖 AI Response")
-    st.write(response)
-
-    
-    # TEXT TO SPEECH
-
-    response_audio_path = os.path.join("audio", "response.mp3",)
-    with st.spinner("🔊 Generating voice..."):
-        run_async(
-            tts.synthesize(
-                text=response,
-                voice=selected_voice,
-                output_path=response_audio_path,
-            )
-        )
-
-
-
-    # AUDIO OUTPUT
-
-    st.subheader("🔊 Voice Response")
-    st.audio(response_audio_path, format="audio/mp3",)
-
-
-    
-    # EXECUTION DETAILS
-
-    with st.expander("🔍 Execution Details"):
-        st.write(
+        st.session_state.messages.append(
             {
-                "Thread ID":
-                    st.session_state.thread_id,
-
-                "Input Language":
-                    detected_language,
-
-                "Output Language":
-                    output_language,
-
-                "Locale":
-                    selected_locale,
-
-                "Voice":
-                    selected_voice,
-
-                "LangGraph":
-                    "Enabled",
-
-                "MCP":
-                    "Enabled",
-
-                "Checkpoint Storage":
-                    "SQLite",
-
-                "Persistent History":
-                    "Enabled",
+                "role": "user",
+                "content": user_message,
             }
         )
 
+        with st.chat_message("user"):
+            st.markdown(user_message)
+
+        # ----------------------------------------------
+        # Backend request
+        # ----------------------------------------------
+
+        payload = {
+            "message": user_message,
+            "output_language": selected_language,
+            "selected_locale": selected_locale,
+            "selected_voice": selected_voice,
+            "thread_id": st.session_state.thread_id,
+        }
+
+        with st.chat_message("assistant"):
+
+            with st.spinner("Thinking..."):
+
+                try:
+
+                    response = api_post_json(
+                        "/api/v1/chat",
+                        payload,
+                    )
+
+                    data = parse_response(response)
+
+                    if response.status_code >= 400:
+
+                        error_message = data.get(
+                            "error",
+                            "Chat request failed.",
+                        )
+
+                        st.error(error_message)
+
+                    else:
+
+                        assistant_response = data.get(
+                            "response",
+                            "No response received.",
+                        )
+
+                        st.markdown(
+                            assistant_response
+                        )
+
+                        metadata = {
+                            "input_language": data.get(
+                                "input_language"
+                            ),
+                            "output_language": data.get(
+                                "output_language"
+                            ),
+                            "selected_locale": data.get(
+                                "selected_locale"
+                            ),
+                            "selected_voice": data.get(
+                                "selected_voice"
+                            ),
+                            "memory_saved": data.get(
+                                "memory_saved"
+                            ),
+                            "retrieved_memories": data.get(
+                                "retrieved_memories"
+                            ),
+                        }
+
+                        st.session_state.messages.append(
+                            {
+                                "role": "assistant",
+                                "content": assistant_response,
+                                "metadata": metadata,
+                            }
+                        )
+
+                except requests.Timeout:
+
+                    st.error(
+                        "The backend took too long to respond."
+                    )
+
+                except requests.ConnectionError:
+
+                    st.error(
+                        "Cannot connect to the FastAPI backend."
+                    )
+
+                except requests.RequestException as exc:
+
+                    st.error(
+                        f"Backend request failed: {exc}"
+                    )
 
 
-# EXAMPLES
+# ============================================================
+# VOICE TAB
+# ============================================================
 
-if not audio_input:
+with voice_tab:
+
+    st.subheader("🎙️ Voice Conversation")
+
+    st.caption(
+        "Record audio and send it directly to the FastAPI voice endpoint."
+    )
+
+    # --------------------------------------------------------
+    # Audio input
+    # --------------------------------------------------------
+
+    audio_value = st.audio_input(
+        "Record your message",
+    )
+
+    if audio_value:
+
+        st.audio(
+            audio_value,
+            format="audio/wav",
+        )
+
+        if st.button(
+            "🚀 Send Voice Message",
+            type="primary",
+            use_container_width=True,
+        ):
+
+            with st.spinner("🎧 Processing voice..."):
+
+                try:
+
+                    # ------------------------------------------------
+                    # Prepare uploaded audio
+                    # ------------------------------------------------
+
+                    audio_bytes = audio_value.getvalue()
+
+                    files = {
+                        "audio": (
+                            "voice_input.wav",
+                            audio_bytes,
+                            "audio/wav",
+                        )
+                    }
+
+                    # ------------------------------------------------
+                    # Voice configuration
+                    # ------------------------------------------------
+
+                    form_data = {
+                        "output_language": selected_language,
+                        "selected_locale": selected_locale,
+                        "selected_voice": selected_voice,
+                        "thread_id": st.session_state.thread_id,
+                    }
+
+                    # ------------------------------------------------
+                    # Send request to FastAPI
+                    # ------------------------------------------------
+
+                    response = api_post_files(
+                        "/api/v1/voice/process",
+                        files=files,
+                        data=form_data,
+                    )
+
+                    data = parse_response(response)
+
+                    # ------------------------------------------------
+                    # Handle API error
+                    # ------------------------------------------------
+
+                    if response.status_code >= 400:
+
+                        st.error(
+                            data.get(
+                                "error",
+                                "Voice processing failed.",
+                            )
+                        )
+
+                    else:
+
+                        # ------------------------------------------------
+                        # Success
+                        # ------------------------------------------------
+
+                        st.success(
+                            "Voice request processed successfully."
+                        )
+
+                        transcript = data.get("transcript")
+                        assistant_response = data.get("response")
+
+                        # ------------------------------------------------
+                        # Transcript
+                        # ------------------------------------------------
+
+                        if transcript:
+
+                            st.markdown(
+                                "### 📝 Transcript"
+                            )
+
+                            st.info(transcript)
+
+                        # ------------------------------------------------
+                        # AI Response
+                        # ------------------------------------------------
+
+                        if assistant_response:
+
+                            st.markdown(
+                                "### 🤖 Response"
+                            )
+
+                            st.markdown(
+                                assistant_response
+                            )
+
+                        # ------------------------------------------------
+                        # Response metadata
+                        # ------------------------------------------------
+
+                        metadata = {
+                            "input_language": data.get(
+                                "input_language"
+                            ),
+                            "output_language": data.get(
+                                "output_language"
+                            ),
+                            "selected_locale": data.get(
+                                "selected_locale"
+                            ),
+                            "selected_voice": data.get(
+                                "selected_voice"
+                            ),
+                            "memory_saved": data.get(
+                                "memory_saved"
+                            ),
+                            "retrieved_memories": data.get(
+                                "retrieved_memories"
+                            ),
+                        }
+
+                        with st.expander(
+                            "🔎 Voice Response Details"
+                        ):
+                            st.json(metadata)
+
+                        # ------------------------------------------------
+                        # Store conversation
+                        # ------------------------------------------------
+
+                        if transcript:
+
+                            st.session_state.messages.append(
+                                {
+                                    "role": "user",
+                                    "content": transcript,
+                                }
+                            )
+
+                        if assistant_response:
+
+                            st.session_state.messages.append(
+                                {
+                                    "role": "assistant",
+                                    "content": assistant_response,
+                                    "metadata": metadata,
+                                }
+                            )
+
+                        # ------------------------------------------------
+                        # Generated audio
+                        # ------------------------------------------------
+
+                        audio_url = data.get("audio_url")
+
+                        if not audio_url:
+
+                            st.warning(
+                                "The backend did not return an audio URL."
+                            )
+
+                        else:
+
+                            st.markdown(
+                                "### 🔊 Generated Audio"
+                            )
+
+                            # Backend normally returns a relative URL:
+                            # /api/v1/voice/audio/{file_id}
+
+                            if audio_url.startswith(
+                                ("http://", "https://")
+                            ):
+                                full_audio_url = audio_url
+
+                            else:
+                                full_audio_url = (
+                                    f"{API_BASE_URL}{audio_url}"
+                                )
+
+                            # --------------------------------------------
+                            # Download generated audio
+                            # --------------------------------------------
+
+                            try:
+
+                                audio_response = requests.get(
+                                    full_audio_url,
+                                    timeout=30,
+                                )
+
+                                audio_response.raise_for_status()
+
+                                st.audio(
+                                    audio_response.content,
+                                    format="audio/mp3",
+                                )
+
+                            except requests.RequestException as exc:
+
+                                st.error(
+                                    f"Could not retrieve generated audio: "
+                                    f"{exc}"
+                                )
+
+                # --------------------------------------------------------
+                # API / connection errors
+                # --------------------------------------------------------
+
+                except requests.Timeout:
+
+                    st.error(
+                        "Voice processing timed out."
+                    )
+
+                except requests.ConnectionError:
+
+                    st.error(
+                        "Cannot connect to the FastAPI backend."
+                    )
+
+                except requests.RequestException as exc:
+
+                    st.error(
+                        f"Voice request failed: {exc}"
+                    )
+
+                except Exception as exc:
+
+                    st.error(
+                        f"Unexpected error: {exc}"
+                    )
+
+
+# ============================================================
+# MEMORY TAB
+# ============================================================
+
+with memory_tab:
+
+    st.subheader("🧠 Conversation Memory")
+
+    if not st.session_state.messages:
+
+        st.info(
+            "No conversation memory in this frontend session yet."
+        )
+
+    else:
+
+        st.metric(
+            "Messages in session",
+            len(st.session_state.messages),
+        )
+
+        for index, message in enumerate(
+            st.session_state.messages,
+            start=1,
+        ):
+
+            role = message["role"]
+
+            label = (
+                "👤 User"
+                if role == "user"
+                else "🤖 Assistant"
+            )
+
+            with st.expander(
+                f"{index}. {label}"
+            ):
+
+                st.write(
+                    message["content"]
+                )
+
+                metadata = message.get(
+                    "metadata"
+                )
+
+                if metadata:
+
+                    st.json(metadata)
+
+
+# ============================================================
+# SYSTEM TAB
+# ============================================================
+
+with system_tab:
+
+    st.subheader("⚙️ System Information")
+
+    # --------------------------------------------------------
+    # Backend status
+    # --------------------------------------------------------
+
+    try:
+
+        health_response = api_get(
+            "/api/v1/health",
+            timeout=5,
+        )
+
+        if health_response.ok:
+
+            st.success(
+                "🟢 FastAPI backend is reachable."
+            )
+
+            try:
+                health_data = health_response.json()
+
+                st.json(health_data)
+
+            except ValueError:
+
+                st.code(
+                    health_response.text
+                )
+
+        else:
+
+            st.error(
+                f"Backend returned HTTP "
+                f"{health_response.status_code}"
+            )
+
+    except requests.RequestException as exc:
+
+        st.error(
+            f"Backend unavailable: {exc}"
+        )
 
     st.divider()
-    st.subheader("💡 Try asking")
 
-    examples = [
-        "What is 25 multiplied by 48?",
-        "Now add 300 to that.",
-        "What time is it?",
-        "Count the words in this sentence.",
-        "Explain artificial intelligence in Bengali.",
-        "Explain RAG in Hindi.",
-        "Translate my response into Indian English.",
-    ]
+    # --------------------------------------------------------
+    # Current configuration
+    # --------------------------------------------------------
 
+    st.markdown("### Current Voice Configuration")
 
-    for example in examples:
-        st.write(f"• {example}")
+    st.json(
+        {
+            "output_language": selected_language,
+            "selected_locale": selected_locale,
+            "selected_voice": selected_voice,
+            "thread_id": st.session_state.thread_id,
+            "backend": API_BASE_URL,
+        }
+    )
+
+    # --------------------------------------------------------
+    # Backend config
+    # --------------------------------------------------------
+
+    if config:
+
+        st.markdown("### Backend Configuration")
+
+        with st.expander(
+            "View API configuration"
+        ):
+
+            st.json(config)
