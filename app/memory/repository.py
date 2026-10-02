@@ -55,7 +55,7 @@ class MemoryRepository:
             FROM memories
             WHERE id = ?
             """,
-            (memory_id)
+            (memory_id,)
         )
 
         row = cursor.fetchone()
@@ -99,10 +99,10 @@ class MemoryRepository:
             FROM memories
             WHERE memory_type = ?
             ORDER BY 
-            importance DESC
+            importance DESC,
             updated_at DESC
             """,
-            (memory_type)
+            (memory_type,)
         )
 
         rows = cursor.fetchall()
@@ -112,15 +112,17 @@ class MemoryRepository:
 
 
     def delete(self, memory_id: int) -> bool:
+
         connection = get_connection()
         cursor = connection.cursor()
+        clean_id = int(str(memory_id).strip())
 
         cursor.execute(
             """
             DELETE FROM memories
             WHERE id = ?
             """,
-            (memory_id),
+           [clean_id]
         )
         deleted = cursor.rowcount > 0
         connection.commit()
@@ -165,7 +167,7 @@ class MemoryRepository:
             WHERE LOWER(content) = LOWER(?)
             LIMIT 1
             """,
-            (content.strip(),),
+            (content.strip(),)
         )
         row = cursor.fetchone()
         connection.close()
@@ -176,7 +178,7 @@ class MemoryRepository:
         return self._row_to_memory(row=row)
 
 
-    def search(self, query: str, limit: int = 5,) -> list[Memory]:
+    def search(self, query: str, limit: int = 5) -> list[Memory]:
         """
         Retrieve memories using simple keyword matching.
         This is intentionally a lightweight V3 implementation.
@@ -220,3 +222,20 @@ class MemoryRepository:
         connection.close()
 
         return [self._row_to_memory(row) for row in rows]
+
+
+    def count(self) -> int:
+        connection = get_connection()
+        cursor = connection.cursor()
+
+        cursor.execute(
+            """
+            SELECT COUNT(*)
+            FROM memories
+            """
+        )
+
+        count = cursor.fetchone()[0]
+        connection.close()
+
+        return count

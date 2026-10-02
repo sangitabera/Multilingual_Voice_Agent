@@ -101,7 +101,7 @@ class MemoryService:
         deleted = self.repository.delete(memory_id)
         if deleted:
             self.vector_store.delete_memory(memory_id=memory_id)
-        return self.deleted
+        return deleted
 
 
     def clear_all_memories(self) -> int:

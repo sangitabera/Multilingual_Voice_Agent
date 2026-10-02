@@ -1,5 +1,5 @@
 from app.llm.client import LLMClient
-from app.prompts.system_prompt import SYSTEM_PROMPT
+from app.prompts.system_prompt import system_prompt
 from app.memory.service  import MemoryService
 
 from langchain_core.messages import SystemMessage
@@ -18,7 +18,7 @@ def create_agent(tools):
         output_language = state.get("output_language", "English")
         long_term_memory = state.get("long_term_memory", "")
         conversation_messages = state.get("messages", [])
-        system_message = SystemMessage(content=SYSTEM_PROMPT.format(output_language=output_language, input_language=input_language, long_term_memory=long_term_memory))
+        system_message = SystemMessage(content=system_prompt.format(output_language=output_language, input_language=input_language, long_term_memory=long_term_memory))
 
         messages = [system_message, *conversation_messages]
 
