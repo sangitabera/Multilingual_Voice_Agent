@@ -13,8 +13,7 @@ _text_to_speech = None
 async def get_voice_agent() -> VoiceAgent:
     global _voice_agent
     if _voice_agent is None:
-        _voice_agent = VoiceAgent()
-        await _voice_agent.initialize()
+            _voice_agent = VoiceAgent()
     return _voice_agent
 
 
