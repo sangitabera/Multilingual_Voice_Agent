@@ -18,7 +18,6 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 COPY app ./app
 COPY mcp_servers ./mcp_servers
-COPY audio ./audio
 COPY tests ./tests
 
 RUN mkdir -p \
