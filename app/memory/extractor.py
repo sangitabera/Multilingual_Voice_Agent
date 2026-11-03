@@ -7,7 +7,7 @@ from app.prompts.memory_extractor_prompt import MEMORY_EXTRACTION_PROMPT
 
 class MemoryExtractor:
 
-    def __init__(self, model: str = "qwen2.5:3b"):
+    def __init__(self, model: str = "openai/gpt-oss-120b"):
         self.model = model
 
     async def extract(

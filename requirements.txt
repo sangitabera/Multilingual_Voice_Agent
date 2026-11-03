@@ -1,5 +1,5 @@
 streamlit
-fastapi
+langchain-groq
 faster-whisper
 ollama
 edge-tts

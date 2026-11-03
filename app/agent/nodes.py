@@ -1,16 +1,22 @@
 from app.llm.client import LLMClient
 from app.prompts.system_prompt import system_prompt
 from app.memory.service  import MemoryService
-
 from langchain_core.messages import SystemMessage
 
-llm_client = LLMClient(model='qwen2.5:3b')
+llm_client = LLMClient()
 memory_service = MemoryService()
 
 
 def create_agent(tools):
 
     model = llm_client.get_model()
+
+    print("\n========== LLM CONFIGURATION ==========")
+    print("LLM CLIENT CLASS:", type(llm_client).__name__)
+    print("MODEL CLASS:", type(model).__name__)
+    print("MODEL NAME:", getattr(model, "model_name", "unknown"))
+    print("======================================\n")
+    
     model_with_tools = model.bind_tools(tools)
 
     def agent_node(state):
