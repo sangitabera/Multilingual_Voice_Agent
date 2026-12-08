@@ -4,20 +4,16 @@ from typing import Any
 
 import requests
 import streamlit as st
+from dotenv import load_dotenv
 
+load_dotenv()
 
 # ============================================================
 # CONFIGURATION
 # ============================================================
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
-
-API_BASE_URL = st.sidebar.text_input(
-    "Backend URL",
-    value=os.getenv("BACKEND_URL", DEFAULT_API_URL),
-    help="FastAPI backend base URL.",
-).rstrip("/")
-
+API_BASE_URL = os.getenv("BACKEND_URL", DEFAULT_API_URL).rstrip("/")
 
 # ============================================================
 # PAGE CONFIG
