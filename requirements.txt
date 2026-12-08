@@ -7,8 +7,10 @@ python-dotenv
 langgraph
 langchain-core
 langchain-ollama
+langchain_groq
 langchain-community
 fastmcp
+langchain
 langchain-mcp-adapters
 langgraph-checkpoint-sqlite
 chromadb

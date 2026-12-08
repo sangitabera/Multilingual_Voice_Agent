@@ -1,8 +1,7 @@
 from fastmcp import FastMCP
 import math
-import sys
 from datetime import datetime
-from typing import Any, TypedDict
+from typing import TypedDict
 
 
 class CalculationResult(TypedDict):
